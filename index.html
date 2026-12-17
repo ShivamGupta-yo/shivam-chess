@@ -4560,7 +4560,7 @@ function updateEvalBar(){
   const flip=rb.or==='b';$('evalbar').style.transform=flip?'rotate(180deg)':'';
   const top=$('evtop'),bot=$('evbot');
   [top,bot].forEach(e=>{e.textContent='';e.style.transform=flip?'rotate(180deg)':''});
-  const whiteAhead=w>=0;const tgt=(whiteAhead!==flip)?bot:top;tgt.textContent=txt;tgt.style.color=whiteAhead?'#222':'#eee';
+  const whiteAhead=w>=0;const tgt=whiteAhead?bot:top;tgt.textContent=txt;tgt.style.color=whiteAhead?'#222':'#f4f4f0';
 }
 function renderReview(full){
   const g=curGame();if(!g) return;
@@ -4779,7 +4779,7 @@ function renderGraph(){
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   if(!d||!d.wcW.length){svg.innerHTML=`<text x="${W/2}" y="${H/2+4}" text-anchor="middle" fill="currentColor" font-size="13" opacity=".6">Evaluation graph appears as the game is checked</text>`;return;}
   const n=g.fens.length-1||1;const X=i=>i/n*W,Y=v=>H/2-v*(H/2-4);
-  let p=`M0,${H/2}`;d.wcW.forEach((v,i)=>p+=` L${X(i).toFixed(1)},${Y(v).toFixed(1)}`);p+=` L${X(d.wcW.length-1).toFixed(1)},${H/2} Z`;
+  let p=`M0,${H}`;d.wcW.forEach((v,i)=>p+=` L${X(i).toFixed(1)},${Y(v).toFixed(1)}`);p+=` L${X(d.wcW.length-1).toFixed(1)},${H} Z`;
   let dots='';d.mv.forEach((m,i)=>{if(m.color===g.me&&(m.label==='mistake'||m.label==='blunder')&&d.wcW[i+1]!=null) dots+=`<circle cx="${X(i+1)}" cy="${Y(d.wcW[i+1])}" r="4" fill="${LCOL[m.label]}" stroke="#fff" stroke-width="1"/>`;});
   const cx=X(R.ex?R.ex.origin:R.ply);
   svg.innerHTML=`<rect width="${W}" height="${H}" fill="#3a3a3a" rx="8"/><path d="${p}" fill="#f4f4f0"/><path d="M0,${H/2}H${W}" stroke="#888" stroke-width="1"/>${dots}<line x1="${cx}" x2="${cx}" y1="0" y2="${H}" stroke="var(--accent)" stroke-width="2"/>`;
