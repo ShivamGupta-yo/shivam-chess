@@ -139,6 +139,9 @@ main{max-width:1400px;margin:0 auto;padding:18px 24px 40px}
 .hbar{display:grid;grid-template-columns:150px minmax(0,1fr) 52px;gap:10px;align-items:center;font-size:14px}
 .hbar .t{height:12px;border-radius:6px;background:var(--panel2);overflow:hidden}
 .hbar .t i{display:block;height:100%;border-radius:6px;transition:width .25s ease-out}
+.rtop{display:flex;gap:28px;flex-wrap:wrap;margin:6px 0 10px}.rtop .big2{line-height:1.1}
+.rblk td{animation:fd .2s ease-out both}.rblk .pb{display:inline-block;width:70px;height:6px;border-radius:3px;background:var(--panel2);vertical-align:middle;margin-left:8px;overflow:hidden}.rblk .pb i{display:block;height:100%;background:var(--accent);border-radius:3px;transition:width .25s ease-out}
+.rhow{font-size:13px;margin-top:10px}.rhow summary{cursor:pointer}.rhow p{margin:6px 0}
 .list{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto}
 .list>*{flex:none}
 .item{text-align:left;display:grid;gap:2px;border-radius:10px;padding:9px 12px}
@@ -385,6 +388,7 @@ body.focus .view.on{animation:fd .2s ease-out}
   <section class="view" id="v-patterns">
     <div class="banner" id="patSet" style="margin-bottom:14px"></div>
     <div class="side">
+      <div class="card" id="tRating"></div>
       <div class="card" id="tPhase"></div>
       <div class="card" id="tTime"></div>
       <div class="card" id="tGames"></div>
@@ -5529,6 +5533,7 @@ function renderPatterns(){
   const ns=[25,50,100].concat(CFG.hosted?[200]:[]);
   $('patSet').innerHTML=`<span>Look at your last</span><select id="patN">${ns.map(n=>`<option${n===G.n?' selected':''}>${n}</option>`).join('')}</select><span>games, time control</span><select id="patTC">${Object.entries(tcs).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<option value="${k}"${k===G.tc?' selected':''}>${TCN[k]||k} (${v} games)</option>`).join('')}</select><span class="mute" id="patProg"></span>`;
   scanLine();
+  renderRating();
   const done=G.scan.filter(isChecked);
   if(!done.length){$('tPhase').innerHTML='<h3>Accuracy by phase</h3><div class="mute">Appears once the first game is checked.</div>';$('tTime').innerHTML='<h3>Time trouble</h3><div class="mute">Appears once the first game is checked.</div>';$('tGames').innerHTML='';return;}
   const agg={};for(const w of ['me','op']) for(const ph of ['open','mid','end']) agg[w+ph]={s:0,n:0,bad:0};
@@ -5566,6 +5571,45 @@ function renderPatterns(){
   for(const g of done){const d=derive(g);const s=d.stats[g.me];const myClk=g.clk?g.clk.filter((c,i)=>g.moves[i].color===g.me).slice(-1)[0]:null;
     tb+=`<tr class="click" data-id="${esc(g.id)}"><td>vs ${esc(g.opp)} <span class="mute">${esc(g.date)}</span></td><td class="${g.res}">${g.res}</td><td>${pct(s.acc||0)}</td>${['open','mid','end'].map(p=>`<td>${s.phase[p]?pct(s.phase[p].acc):'–'}</td>`).join('')}<td>${s.blunder}</td><td>${myClk!=null?Math.round(myClk)+' s':'–'}</td></tr>`;}
   $('tGames').innerHTML=tb+'</table></div><div class="mute" style="font-size:13px">Click a game to review it in full.</div>';
+}
+
+/* ---------- estimated FIDE rating ---------- */
+// Performance per block: opponents' average rating + dp from FIDE Rating Regulations table 8.1(a).
+// Chess.com to FIDE: ChessGoals rating comparison (updated July 2026), keyed on Chess.com blitz.
+const FDP=[800,677,589,538,501,470,444,422,401,383,366,351,336,322,309,296,284,273,262,251,240,230,220,211,202,193,184,175,166,158,149,141,133,125,117,110,102,95,87,80,72,65,57,50,43,36,29,21,14,7,0];
+function fideDp(p){const k=Math.round(p*100);return k>=50?FDP[100-k]:-FDP[k];}
+const CG={blitz:[500,600,700,800,900,1000,1100,1150,1200,1250,1300,1350,1400,1450,1500,1550,1600,1650,1700,1750,1800,1850,1900,1950,2000,2100,2200,2300,2400,2500,2600,2700,2800,2900,3000],
+ bullet:[550,615,685,760,840,920,1010,1055,1100,1145,1195,1240,1290,1340,1385,1435,1485,1540,1590,1640,1690,1745,1795,1850,1900,2005,2110,2215,2320,2425,2530,2630,2725,2825,2915],
+ rapid:[815,905,995,1085,1170,1255,1340,1380,1420,1460,1500,1540,1580,1620,1655,1690,1730,1765,1800,1835,1870,1900,1935,1965,1995,2055,2110,2165,2215,2260,2300,2340,2375,2405,2430],
+ fide:[null,null,null,null,null,null,1660,1665,1670,1675,1685,1700,1710,1725,1740,1760,1780,1800,1820,1840,1865,1890,1915,1940,1965,2020,2075,2135,2190,2245,2300,2350,2400,2445,2485]};
+function interp(xs,ys,x){for(let i=0;i<xs.length-1;i++){if(x>=xs[i]&&x<=xs[i+1]){const a=ys[i],b=ys[i+1];if(a==null||b==null) return null;return a+(b-a)*(x-xs[i])/(xs[i+1]-xs[i]);}}return null;}
+function toBlitz(tc,r){if(tc==='blitz') return r;if(!CG[tc]) return null;const xs=CG[tc];if(r<xs[0]) return -1;if(r>xs[xs.length-1]) return null;return interp(xs,CG.blitz,r);}
+function toFide(tc,r){const b=toBlitz(tc,r);if(b==null) return {none:true};if(b<1100) return {low:true};const f=interp(CG.blitz,CG.fide,Math.min(b,3000));return f==null?{none:true}:{v:Math.round(f/5)*5};}
+function perfOf(gs){const n=gs.length;const opp=gs.reduce((a,g)=>a+(+g.oppRating||0),0)/n;const pts=gs.reduce((a,g)=>a+(g.res==='win'?1:g.res==='draw'?.5:0),0);
+  return {n,opp:Math.round(opp),pts,perf:Math.round(opp+fideDp(pts/n)),w:gs.filter(g=>g.res==='win').length,d:gs.filter(g=>g.res==='draw').length,l:gs.filter(g=>g.res==='loss').length};}
+const fmtN=v=>v.toLocaleString('en-US');
+function fideText(f,short){return f.none?'No comparison':f.low?(short?'1,400 to 1,660':'between 1,400 and 1,660'):'about '+fmtN(f.v);}
+function renderRating(){
+  const el=$('tRating');if(!el) return;
+  const tc=G.tc,name=(TCN[tc]||tc).toLowerCase();
+  const gs=G.scan.filter(g=>g.oppRating>0);
+  let h=`<h3>Estimated FIDE rating · every 10 games</h3>`;
+  if(!CG[tc]){el.innerHTML=h+`<div class="mute">There is no Chess.com to FIDE comparison for ${esc(name)} games. Pick blitz, rapid or bullet above.</div>`;return;}
+  if(gs.length<10){el.innerHTML=h+`<div class="mute">This needs at least 10 ${esc(name)} games.</div>`;return;}
+  const all=perfOf(gs),fa=toFide(tc,all.perf);
+  h+=`<div class="rtop"><div><div class="mute">All ${gs.length} ${esc(name)} games: you played like</div><div class="big2">${fmtN(all.perf)}</div><div class="mute">on Chess.com ${esc(name)}</div></div><div><div class="mute">Estimated FIDE</div><div class="big2">${fa.low?'1,400 to 1,660':fa.none?'–':'~'+fmtN(fa.v)}</div><div class="mute">${fa.low?'below the range the survey covers':fa.none?'no comparison':'half of players within ±75'}</div></div></div>`;
+  let rows='';const nb=Math.floor(gs.length/10);const mx=Math.max(...Array.from({length:nb},(_,i)=>perfOf(gs.slice(i*10,i*10+10)).perf),all.perf),mn=Math.min(...Array.from({length:nb},(_,i)=>perfOf(gs.slice(i*10,i*10+10)).perf),all.perf);
+  for(let i=0;i<nb;i++){const b=gs.slice(i*10,i*10+10),p=perfOf(b),f=toFide(tc,p.perf);const wpc=mx>mn?Math.round(15+85*(p.perf-mn)/(mx-mn)):60;
+    rows+=`<tr class="rblk"><td>${i*10+1} to ${i*10+10}${i===0?' <span class="mute">(newest)</span>':''}<div class="mute" style="font-size:12px">${esc(b[b.length-1].date.split(' ').slice(0,2).join(' '))} to ${esc(b[0].date.split(' ').slice(0,2).join(' '))}</div></td><td>${p.w} won, ${p.d} drawn, ${p.l} lost</td><td>${fmtN(p.opp)}</td><td><b>${fmtN(p.perf)}</b><span class="pb"><i style="width:${wpc}%"></i></span></td><td>${fmtN(b[0].myRating)}</td><td>${fideText(f,true)}</td></tr>`;}
+  const left=gs.length-nb*10;
+  h+=`<div class="scroll"><table><tr><th>Games</th><th>Results</th><th>Opponents' average</th><th>Played like (Chess.com)</th><th>Your rating after</th><th>Estimated FIDE</th></tr>${rows}</table></div>`;
+  if(left) h+=`<div class="mute" style="font-size:13px">The oldest ${left} game${left>1?'s are':' is'} not in a full block of 10, so ${left>1?'they are':'it is'} only counted in the total.</div>`;
+  h+=`<details class="rhow"><summary>How this is worked out, and how far to trust it</summary>
+  <p>For each 10 games, your score (win 1, draw ½, loss 0) and your opponents' average Chess.com rating give a performance rating, using FIDE's own table that turns a score into a rating difference (FIDE Rating Regulations, table 8.1a). That is the "played like" number, on the Chess.com scale.</p>
+  <p>It is then turned into a FIDE rating with the ChessGoals rating comparison (updated July 2026), a survey of 1,923 active players who have both a Chess.com blitz and a FIDE rating. Half of those players sit within about 75 points of the table's value.${tc!=='blitz'?` For ${esc(name)} games the number is first matched to Chess.com blitz with the same survey, which adds some error.`:''}</p>
+  <p>The survey has no FIDE data below Chess.com blitz 1,100 (about 1,660 FIDE), because very few players at that level hold a FIDE rating. FIDE's lowest possible rating is 1,400. So a performance under that point shows as 1,400 to 1,660 rather than a guessed number.</p>
+  <p>Ten games is a small sample: a single block can be 100 to 150 points off in either direction. The figure for all games is steadier. This is an estimate, not a rating. Only rated over-the-board games give you a FIDE rating, and online blitz and slow over-the-board chess test different things.</p></details>`;
+  el.innerHTML=h;
 }
 function wirePatterns(){
   $('patSet').onchange=e=>{if(e.target.id==='patN'){G.n=+e.target.value;changeSet();}else if(e.target.id==='patTC'){G.tc=e.target.value;changeSet();}};
